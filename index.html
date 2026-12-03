@@ -967,7 +967,7 @@ html[lang="en"] input[type="email"],html[lang="en"] input[type="number"]{directi
 </div>
 <div class="card task-editor hide" id="taskFormCard">
 <div class="section-card-head"><div><h3 id="taskFormHeading">إضافة مهمة</h3><p id="taskFormCaption">حدّد عنوان المهمة والمسؤول والقسم والأولوية</p></div><button aria-label="إغلاق" class="icon-button" onclick="toggleTaskForm(false)">✕</button></div>
-<form id="taskForm" onsubmit="createTask(event)">
+<form id="taskForm" novalidate onsubmit="createTask(event)">
 <input id="taskCaseType" name="caseType" type="hidden" value="general"/>
 <div class="form-grid">
 <label>عنوان الحالة <input maxlength="140" name="title" placeholder="مثال: استكمال إجراءات التوظيف" required=""/></label>
@@ -983,7 +983,7 @@ html[lang="en"] input[type="email"],html[lang="en"] input[type="number"]{directi
 <span id="ecHcReadyLabel" style="font-size:12px;display:block;margin-top:7px">اختياري — الملف يبقى خاصًا في Google Drive (حتى 5 MB)</span>
 </label>
 <p class="hc-hint">المرفق يُرفع بأمان إلى Google Drive ويُعرض داخل HC بعد الحفظ، بدون حساب Google إضافي.</p>
-<p aria-live="polite" class="hc-error" id="taskCreateAttachmentError" role="alert"></p>
+<p aria-live="polite" class="hc-error" id="taskCreateAttachmentError" role="alert" style="font-weight:700;min-height:20px;margin:10px 0 4px"></p>
 <div class="task-editor-actions"><button class="btn primary" id="taskCreateSubmit" type="submit">حفظ المهمة</button><button class="btn" onclick="toggleTaskForm(false)" type="button">إلغاء</button></div>
 </form>
 </div>
@@ -1928,38 +1928,109 @@ function toggleTaskForm(show,type='general'){
 }
 async function createTask(e){
   e.preventDefault();
-  const form=e.target,f=new FormData(form),isHire=f.get('caseType')==='recruitment';
+  const form=e.currentTarget||e.target;
+  const f=new FormData(form);
+  const isHire=f.get('caseType')==='recruitment';
   const error=document.getElementById('taskCreateAttachmentError');
   const submit=document.getElementById('taskCreateSubmit');
-  error.textContent='';
+  error.textContent='';error.style.color='#b91c1c';
   if(submit.disabled)return;
   const file=document.getElementById('taskCreateAttachment').files[0]||null;
-  const allowedExtensions=/\.(pdf|png|jpe?g|docx?|xlsx?|txt)$/i;
-  if(file && !allowedExtensions.test(file.name)){
-    error.textContent='صيغة المرفق غير مدعومة. ارفع PDF أو صورة أو Word أو Excel أو TXT.';return;
+  const department=isHire?'ta':String(f.get('department')||'');
+  const title=String(f.get('title')||'').trim().slice(0,140);
+  const owner=String(f.get('owner')||'').trim().slice(0,80);
+  const createdDate=String(f.get('createdDate')||'');
+  const nationality=isHire?String(f.get('nationality')||''):'';
+  function invalid(message,field){
+    error.textContent='⚠ '+message;
+    if(field){const el=form.elements.namedItem(field);if(el&&typeof el.focus==='function')el.focus();}
   }
-  if(file && file.size>5*1024*1024){error.textContent='حجم المرفق أكبر من 5 ميجابايت.';return;}
-  const t={id:(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()),caseType:isHire?'recruitment':'general',
-    caseNo:'HC-'+new Date().getFullYear()+'-'+String(1+v2Tasks.reduce((m,x)=>Math.max(m,Number((x.caseNo||'').split('-').pop())||0),0)).padStart(4,'0'),
-    title:String(f.get('title')||'').trim().slice(0,140),employee:'',owner:String(f.get('owner')||'').trim().slice(0,80),
-    department:isHire?'ta':String(f.get('department')||''),nationality:isHire?String(f.get('nationality')||''):'',
-    joiningDate:isHire?String(f.get('joiningDate')||''):'',priority:String(f.get('priority')||'normal'),createdDate:String(f.get('createdDate')||''),
-    status:'todo',createdAt:new Date().toISOString(),completedSteps:{},history:[]};
-  if(!t.title||!t.owner||!TARGET_SECTIONS.some(s=>s.key===t.department&&s.key!=='all')||
-    !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(t.createdDate)||(isHire&&!['saudi','non-saudi'].includes(t.nationality)))return;
-  if(v2Tasks.length>=1000){alert('الحد التجريبي للمهام هو 1000 مهمة.');return;}
+  if(!title){invalid('اكتب عنوان المهمة أولًا.','title');return;}
+  if(!owner){invalid('اكتب اسم المسؤول عن المهمة.','owner');return;}
+  if(!TARGET_SECTIONS.some(s=>s.key===department&&s.key!=='all')){
+    invalid('اختر القسم المسؤول عن المهمة.','department');return;
+  }
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(createdDate)||Number.isNaN(new Date(createdDate+'T00:00:00').getTime())){
+    invalid('اختر تاريخ إنشاء صحيحًا.','createdDate');return;
+  }
+  if(isHire&&!['saudi','non-saudi'].includes(nationality)){
+    invalid('اختر جنسية الموظف في مهمة التوظيف.','nationality');return;
+  }
+  if(file&&!/\.(pdf|png|jpe?g|docx?|xlsx?|txt)$/i.test(file.name)){
+    invalid('صيغة المرفق غير مدعومة. ارفع PDF أو صورة أو Word أو Excel أو TXT.','taskAttachment');return;
+  }
+  if(file&&(file.size<5||file.size>5*1024*1024)){
+    invalid('حجم المرفق يجب أن يكون بين 5 بايت و5 ميجابايت.','taskAttachment');return;
+  }
+  if(!ecAuthed||!ecRemoteReady||!ecApp||!ecApp.auth().currentUser){
+    invalid('لم تكتمل المزامنة مع Firebase. تأكد من تسجيل الدخول والاتصال ثم حاول مرة أخرى.');return;
+  }
+  if(v2Tasks.length>=1000){invalid('وصلت إلى الحد الأعلى للمهام (1000).');return;}
+  const id=typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():
+    'hc-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+  const t={id,caseType:isHire?'recruitment':'general',caseNo:'',title,employee:'',owner,department,
+    nationality,joiningDate:isHire?String(f.get('joiningDate')||''):'',
+    priority:String(f.get('priority')||'normal'),createdDate,status:'todo',
+    createdAt:new Date().toISOString(),completedSteps:{},history:[]};
   submit.disabled=true;
+  const oldText=submit.textContent;
   try{
-    const uploaded=file?await ecUploadTaskAttachment(file):null;
+    let uploaded=null;
+    if(file){
+      submit.textContent='⏳ رفع المرفق...';
+      error.style.color='#355879';
+      error.textContent='جارٍ رفع المرفق الخاص إلى Google Drive. الرجاء عدم إغلاق النموذج…';
+      uploaded=await ecUploadTaskAttachment(file);
+    }
     t.history.push({action:'created',at:t.createdAt,by:t.owner,to:t.department,
       note:isHire?'بدء حالة توظيف ('+hireNationalityLabel(t)+')':'إنشاء مهمة عامة',
       fileName:uploaded?.fileName||null,fileId:uploaded?.fileId||null,fileType:uploaded?.fileMime||null});
-    v2Tasks.unshift(t);
-    if(persistV2Tasks()){ecPendingHcAttachment=null;form.reset();toggleTaskForm(false);renderTasks();}
-    else{v2Tasks.shift();error.textContent='تعذّر حفظ المرفق والمهمة في المتصفح. جرّب ملفاً أصغر أو تفريغ مساحة التخزين.';}
-  }catch(_err){
-    error.textContent='تعذّر رفع المرفق أو حفظ المهمة. جرّب مرة أخرى.';
-  }finally{submit.disabled=false;}
+    submit.textContent='⏳ حفظ المهمة...';
+    error.style.color='#355879';
+    error.textContent='جارٍ تأكيد حفظ المهمة في Firebase…';
+    // Commit the task to the cloud BEFORE reporting success. A transaction preserves
+    // tasks added from other HC sessions instead of overwriting their full list.
+    await ecWrites;
+    const ref=ecApp.database().ref('private/hc_tasks');
+    const result=await ref.transaction(current=>{
+      const all=Array.isArray(current)?current.slice():[];
+      if(all.some(x=>x&&String(x.id)===t.id))return; // avoid duplicate id
+      if(all.length>=1000)return;
+      const prefix='HC-'+new Date().getFullYear()+'-';
+      const highest=all.reduce((max,x)=>{
+        const no=String(x&&x.caseNo||'');
+        return no.startsWith(prefix)?Math.max(max,Number(no.slice(prefix.length))||0):max;
+      },0);
+      t.caseNo=prefix+String(highest+1).padStart(4,'0');
+      return ecSanitizeTasks([t,...all]);
+    },undefined,false);
+    if(!result.committed){throw new Error('CLOUD_COMMIT_NOT_CONFIRMED');}
+    const remote=result.snapshot.val();
+    if(!Array.isArray(remote)||!remote.some(x=>x&&x.id===t.id)){
+      throw new Error('TASK_NOT_FOUND_AFTER_COMMIT');
+    }
+    v2Tasks=remote.slice(0,1000);
+    // Keep a local cache, but a blocked localStorage must not negate a successful cloud commit.
+    try{localStorage.setItem(V2_TASK_STORAGE,JSON.stringify(v2Tasks));}catch(_e){}
+    document.getElementById('taskStatusFilter').value='all';
+    document.getElementById('taskDeptFilter').value='all';
+    ecPendingHcAttachment=null;
+    form.reset();toggleTaskForm(false);
+    renderTasks();ecMessage('✅ تم حفظ المهمة في Firebase: '+t.caseNo);
+  }catch(err){
+    console.warn('HC create task:',err&&err.message?err.message:err);
+    error.style.color='#b91c1c';
+    const message=String(err&&err.message||'');
+    if(message.includes('UPLOAD_TIMEOUT')){
+      error.textContent='⚠ انتهت مهلة رفع المرفق. تأكد من نشر Google Apps Script ثم حاول ثانية، أو احذف المرفق واحفظ المهمة.';
+    }else if(message.includes('UPLOAD_FAILED')||message.includes('BAD_FILE')||message.includes('NOT_AUTHENTICATED')){
+      error.textContent='⚠ تعذّر رفع المرفق. جرّب ملفًا آخر أو احذف المرفق واحفظ المهمة أولًا.';
+    }else if(message.includes('permission_denied')||message.includes('PERMISSION_DENIED')){
+      error.textContent='⚠ رفض Firebase حفظ المهمة بسبب الصلاحيات. تأكد من تسجيل الدخول بحساب HC المخوّل.';
+    }else{
+      error.textContent='⚠ لم يؤكد Firebase حفظ المهمة. تحقق من الاتصال وحاول مجددًا.';
+    }
+  }finally{submit.disabled=false;submit.textContent=oldText;}
 }
 function changeTaskStatus(id,status){
   if(!['todo','progress'].includes(status))return;
@@ -3684,7 +3755,10 @@ async function ecUploadTaskAttachment(file){
  return new Promise((resolve,reject)=>{
   const timeout=setTimeout(()=>finish(null,new Error('UPLOAD_TIMEOUT')),90000);
   function onMessage(ev){
-   if(ev.source!==iframe.contentWindow||!ev.data||ev.data.type!=='ec-task-upload-result'||ev.data.nonce!==nonce)return;
+   if(!ev.data||typeof ev.data!=='object'||ev.data.type!=='ec-task-upload-result'||ev.data.nonce!==nonce)return;
+   // Apps Script HtmlService nests a sandboxed iframe: ev.source can be its inner window.
+   // Accept only the exact per-upload nonce from the Google Apps Script origin.
+   if(!ecAllowedPreviewOrigin(ev.origin)&&ev.origin!=='null')return;
    if(ev.data.ok&&/^[\w-]{15,100}$/.test(String(ev.data.fileId||''))){
     finish({fileId:ev.data.fileId,fileName:String(ev.data.fileName||file.name),fileMime:file.type});
    }else finish(null,new Error('UPLOAD_FAILED'));
