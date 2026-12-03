@@ -1979,7 +1979,7 @@ async function createTask(e){
     if(file){
       submit.textContent='⏳ رفع المرفق...';
       error.style.color='#355879';
-      error.textContent='جارٍ رفع المرفق الخاص إلى Google Drive. الرجاء عدم إغلاق النموذج…';
+      error.textContent='جارٍ رفع المرفق إلى Google Drive والتحقق من النتيجة. إذا لم يصل الرد خلال 35 ثانية، سترى رسالة الخطأ وخيار الحفظ بدون مرفق.';
       uploaded=await ecUploadTaskAttachment(file);
     }
     t.history.push({action:'created',at:t.createdAt,by:t.owner,to:t.department,
@@ -2022,7 +2022,7 @@ async function createTask(e){
     error.style.color='#b91c1c';
     const message=String(err&&err.message||'');
     if(message.includes('UPLOAD_TIMEOUT')){
-      error.textContent='⚠ انتهت مهلة رفع المرفق. تأكد من نشر Google Apps Script ثم حاول ثانية، أو احذف المرفق واحفظ المهمة.';
+      error.textContent='⚠ لم يصل تأكيد رفع المرفق من Google Apps Script خلال 35 ثانية. حدّث نشر Apps Script بإصلاح V63، ثم أعد المحاولة. ولحفظ المهمة بدون مرفق، احذف الملف المختار واضغط حفظ المهمة.';
     }else if(message.includes('UPLOAD_FAILED')||message.includes('BAD_FILE')||message.includes('NOT_AUTHENTICATED')){
       error.textContent='⚠ تعذّر رفع المرفق. جرّب ملفًا آخر أو احذف المرفق واحفظ المهمة أولًا.';
     }else if(message.includes('permission_denied')||message.includes('PERMISSION_DENIED')){
@@ -3753,7 +3753,7 @@ async function ecUploadTaskAttachment(file){
  const iframe=document.createElement('iframe');iframe.name='ecTaskUpload_'+nonce.replace(/-/g,'');
  iframe.style.display='none';iframe.setAttribute('aria-hidden','true');document.body.appendChild(iframe);
  return new Promise((resolve,reject)=>{
-  const timeout=setTimeout(()=>finish(null,new Error('UPLOAD_TIMEOUT')),90000);
+  const timeout=setTimeout(()=>finish(null,new Error('UPLOAD_TIMEOUT')),35000);
   function onMessage(ev){
    if(!ev.data||typeof ev.data!=='object'||ev.data.type!=='ec-task-upload-result'||ev.data.nonce!==nonce)return;
    // Apps Script HtmlService nests a sandboxed iframe: ev.source can be its inner window.
